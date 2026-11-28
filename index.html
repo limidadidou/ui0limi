@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ui0limi - Simulador Windows 11 com Isolamento de Sessão 0</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fontes Inter e JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Ícones Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            background-color: #000000;
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .win11-mica {
+            background: rgba(24, 24, 27, 0.82);
+            backdrop-filter: blur(28px) saturate(180%);
+            -webkit-backdrop-filter: blur(28px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .win11-window {
+            background: rgba(30, 30, 35, 0.94);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+            transition: transform 0.12s ease-out, opacity 0.12s ease-out;
+        }
+        /* Fundo Sessão 1 (Utilizador Normal - Windows 11 Bloom) */
+        .bg-session1-bloom {
+            background-color: #090d16;
+            background-image: 
+                radial-gradient(at 80% 20%, rgba(37, 99, 235, 0.5) 0px, transparent 55%),
+                radial-gradient(at 20% 80%, rgba(14, 165, 233, 0.4) 0px, transparent 50%),
+                radial-gradient(at 50% 50%, rgba(30, 58, 138, 0.7) 0px, transparent 75%);
+        }
+        /* Fundo Sessão 0 (Isolada NT AUTHORITY\SYSTEM) */
+        .bg-session0-isolated {
+            background: linear-gradient(135deg, #180303 0%, #300c0c 50%, #110202 100%);
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(239, 68, 68, 0.12) 0%, transparent 75%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 32px 32px, 32px 32px;
+        }
+        @keyframes spin-smooth {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .animate-spin-smooth {
+            animation: spin-smooth 1.2s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen text-slate-100 flex flex-col justify-between relative overflow-hidden" id="main-body">
+
+    <!-- ========================================== -->
+    <!-- 1. ECRÃ DE BOOT REAL DO WINDOWS 11        -->
+    <!-- ========================================== -->
+    <div id="boot-screen" class="absolute inset-0 z-[100] bg-black flex flex-col items-center justify-center transition-opacity duration-1000">
+        <div class="flex flex-col items-center space-y-10">
+            <!-- Logotipo Oficial Windows 11 (4 quadrantes em perspetiva SVG) -->
+            <svg class="w-24 h-24 drop-shadow-[0_0_25px_rgba(0,120,212,0.5)] animate-pulse" viewBox="0 0 88 88" fill="none">
+                <path d="M0 12.402l35.688-4.868v34.468H0V12.402z" fill="#0078D4"/>
+                <path d="M39.636 6.812L88 0v41.974H39.636V6.812z" fill="#0078D4"/>
+                <path d="M0 45.698h35.688v34.496L0 75.326V45.698z" fill="#0078D4"/>
+                <path d="M39.636 45.698H88V88l-48.364-6.69V45.698z" fill="#0078D4"/>
+            </svg>
+
+            <!-- Texto exacto ui0limi e estado de carregamento -->
+            <div class="text-center space-y-2">
+                <div class="text-3xl font-bold tracking-widest text-white drop-shadow">ui0limi</div>
+                <div class="text-xs font-mono text-sky-400 tracking-wider">A preparar o ambiente Windows 11...</div>
+            </div>
+
+            <!-- Círculo de carregamento circular de pontos/spinner -->
+            <div class="relative w-11 h-11">
+                <div class="absolute inset-0 border-2 border-slate-800 rounded-full"></div>
+                <div class="absolute inset-0 border-2 border-sky-400 rounded-full border-t-transparent animate-spin-smooth"></div>
+            </div>
+        </div>
+
+        <button onclick="skipBoot()" class="absolute bottom-8 px-5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer backdrop-blur-md">
+            Saltar Inicialização [ESC]
+        </button>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 2. ECRÃ DE LOGIN REAL                     -->
+    <!-- ========================================== -->
+    <div id="lock-screen" class="hidden absolute inset-0 z-50 bg-cover bg-center flex flex-col items-center justify-between p-12 transition-opacity duration-700" style="background-image: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.6)), url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1920&auto=format&fit=crop');">
+        
+        <!-- Relógio Superior -->
+        <div class="relative z-10 text-center space-y-1 mt-10">
+            <div id="lock-time" class="text-8xl font-light tracking-tight text-white drop-shadow-lg">12:00</div>
+            <div id="lock-date" class="text-xl font-medium text-slate-100 drop-shadow">Sexta-feira, 27 de novembro</div>
+        </div>
+
+        <!-- Painel de Utilizador Padrão -->
+        <div class="relative z-10 flex flex-col items-center space-y-5 mb-20">
+            <div class="w-28 h-28 rounded-full bg-gradient-to-tr from-sky-600 to-indigo-700 p-1 shadow-2xl flex items-center justify-center border-2 border-white/20 backdrop-blur-md">
+                <div class="w-full h-full rounded-full bg-slate-900/90 flex items-center justify-center text-3xl font-bold text-sky-400 font-mono">
+                    US
+                </div>
+            </div>
+            <div class="text-center">
+                <h2 class="text-2xl font-semibold text-white drop-shadow">Utilizador Padrão</h2>
+                <p class="text-xs text-slate-300 font-mono mt-1">DESKTOP-UI0LIMI • Sessão 1 (Utilizador Normal)</p>
+            </div>
+            <button onclick="unlockDesktop()" class="px-8 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-medium text-sm shadow-xl shadow-sky-600/30 transition flex items-center gap-2.5 cursor-pointer backdrop-blur-sm">
+                <span>Entrar (Sign in)</span>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Rodapé Lockscreen -->
+        <div class="relative z-10 w-full flex items-center justify-between text-xs text-slate-200">
+            <div class="flex items-center gap-2 bg-black/20 px-3 py-1.5 rounded-lg backdrop-blur-md">
+                <i data-lucide="wifi" class="w-4 h-4 text-sky-400"></i>
+                <span>Rede Wi-Fi Conectada</span>
+            </div>
+            <div class="flex items-center gap-2 font-mono text-[11px] bg-black/20 px-3 py-1.5 rounded-lg backdrop-blur-md">
+                <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+                <span>ui0limi - Windows 11 Enterprise (Sessão 1)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 3. AMBIENTE DE TRABALHO DA SESSÃO 1       -->
+    <!-- ========================================== -->
+    <div id="desktop-wrapper" class="hidden flex-1 flex flex-col justify-between relative bg-session1-bloom h-full w-full">
+
+        <!-- Watermark / Indicador de Sessão -->
+        <div id="session-watermark" class="fixed top-4 right-4 z-10 pointer-events-none text-right">
+            <div id="session-pill-box" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 text-xs font-mono shadow-lg backdrop-blur-md">
+                <span id="session-dot" class="w-2 h-2 rounded-full bg-sky-400"></span>
+                <span id="session-badge-text">SESSÃO 1 (Utilizador Padrão) • ui0limi</span>
+            </div>
+            <div class="text-[11px] text-slate-300 mt-1 font-mono bg-black/30 px-2.5 py-1 rounded backdrop-blur-sm" id="session-sub-text">
+                Para aceder à Sessão 0 use no terminal: <code class="text-amber-300 font-bold">psexec -s -i cmd.exe</code>
+            </div>
+        </div>
+
+        <!-- Área de Trabalho -->
+        <main id="desktop-area" class="flex-1 relative p-5 overflow-hidden">
+            <div id="desktop-icons" class="grid grid-flow-col grid-rows-6 gap-3 w-fit">
+                <button ondblclick="openApp('terminal')" onclick="handleIconClick(this, 'terminal')" class="desktop-icon group flex flex-col items-center justify-center w-24 p-2 rounded-lg hover:bg-white/10 transition text-center cursor-pointer">
+                    <div class="w-11 h-11 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center shadow-md group-hover:scale-105 transition">
+                        <i data-lucide="terminal" class="w-6 h-6 text-emerald-400"></i>
+                    </div>
+                    <span class="mt-1.5 text-xs text-slate-100 drop-shadow leading-tight">Terminal CMD</span>
+                </button>
+
+                <button ondblclick="openApp('taskmgr')" onclick="handleIconClick(this, 'taskmgr')" class="desktop-icon group flex flex-col items-center justify-center w-24 p-2 rounded-lg hover:bg-white/10 transition text-center cursor-pointer">
+                    <div class="w-11 h-11 rounded-xl bg-sky-950 border border-sky-700/60 flex items-center justify-center shadow-md group-hover:scale-105 transition">
+                        <i data-lucide="activity" class="w-6 h-6 text-sky-400"></i>
+                    </div>
+                    <span class="mt-1.5 text-xs text-slate-100 drop-shadow leading-tight">Gestor Tarefas</span>
+                </button>
+
+                <button ondblclick="openApp('explorer')" onclick="handleIconClick(this, 'explorer')" class="desktop-icon group flex flex-col items-center justify-center w-24 p-2 rounded-lg hover:bg-white/10 transition text-center cursor-pointer">
+                    <div class="w-11 h-11 rounded-xl bg-yellow-600/20 border border-yellow-500/40 flex items-center justify-center shadow-md group-hover:scale-105 transition">
+                        <i data-lucide="folder-open" class="w-6 h-6 text-yellow-400"></i>
+                    </div>
+                    <span class="mt-1.5 text-xs text-slate-100 drop-shadow leading-tight">Explorador</span>
+                </button>
+
+                <button ondblclick="openApp('notepad')" onclick="handleIconClick(this, 'notepad')" class="desktop-icon group flex flex-col items-center justify-center w-24 p-2 rounded-lg hover:bg-white/10 transition text-center cursor-pointer">
+                    <div class="w-11 h-11 rounded-xl bg-blue-950 border border-blue-700/60 flex items-center justify-center shadow-md group-hover:scale-105 transition">
+                        <i data-lucide="file-text" class="w-6 h-6 text-blue-300"></i>
+                    </div>
+                    <span class="mt-1.5 text-xs text-slate-100 drop-shadow leading-tight">Bloco Notas</span>
+                </button>
+
+                <button ondblclick="openApp('services')" onclick="handleIconClick(this, 'services')" class="desktop-icon group flex flex-col items-center justify-center w-24 p-2 rounded-lg hover:bg-white/10 transition text-center cursor-pointer">
+                    <div class="w-11 h-11 rounded-xl bg-amber-950 border border-amber-700/60 flex items-center justify-center shadow-md group-hover:scale-105 transition">
+                        <i data-lucide="settings-2" class="w-6 h-6 text-amber-400"></i>
+                    </div>
+                    <span class="mt-1.5 text-xs text-slate-100 drop-shadow leading-tight">services.msc</span>
+                </button>
+            </div>
+
+            <!-- Contentor de Janelas -->
+            <div id="windows-container" class="absolute inset-0 pointer-events-none"></div>
+
+            <!-- ========================================== -->
+            <!-- 4. ALERTA INTERACTIVE SERVICES DETECTION  -->
+            <!-- ========================================== -->
+            <div id="session0-warning-modal" class="hidden absolute inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-[4px]">
+                <div class="w-full max-w-md mx-4 rounded-xl bg-[#f0f0f0] text-slate-900 shadow-2xl border border-slate-400 overflow-hidden animate-fade-in">
+                    <div class="bg-[#005a9e] text-white px-4 py-3 flex items-center justify-between">
+                        <div class="flex items-center gap-2 text-sm font-semibold">
+                            <i data-lucide="monitor-smartphone" class="w-4 h-4"></i>
+                            <span>Interactive Services Detection</span>
+                        </div>
+                        <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded font-mono">ui0detect.exe</span>
+                    </div>
+                    <div class="p-5 space-y-4">
+                        <div class="flex items-start gap-3.5">
+                            <div class="p-2.5 rounded-lg bg-amber-100 text-amber-700 shrink-0 mt-0.5">
+                                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-sm leading-snug">Um programa em execução na Sessão 0 está a tentar apresentar uma mensagem</h3>
+                                <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                                    O comando <strong class="text-slate-800">psexec -s -i</strong> invocou um serviço interativo no contexto <code class="text-amber-800 font-mono">NT AUTHORITY\SYSTEM</code> (Sessão 0).
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border border-slate-300 rounded-lg p-3 text-xs space-y-1 text-slate-700 font-mono shadow-inner">
+                            <div><span class="text-slate-500">Serviço:</span> ui0limi_system_service.exe</div>
+                            <div><span class="text-slate-500">Identidade:</span> NT AUTHORITY\SYSTEM</div>
+                            <div><span class="text-slate-500">Estação:</span> WinSta0\Default (Session 0)</div>
+                        </div>
+
+                        <div class="flex flex-col gap-2 pt-1">
+                            <button onclick="enterSession0()" class="w-full py-2.5 px-4 rounded-lg bg-[#0067c0] hover:bg-[#005a9e] text-white font-semibold text-sm flex items-center justify-between shadow transition cursor-pointer">
+                                <span>View the message (Entrar na Sessão 0)</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="dismissSession0Warning()" class="w-full py-2 px-4 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium text-xs transition cursor-pointer">
+                                Return now (Ignorar)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Menu Iniciar -->
+        <div id="start-menu" class="hidden fixed bottom-14 left-1/2 -translate-x-1/2 w-[94vw] max-w-[540px] rounded-2xl win11-mica shadow-2xl z-50 p-5 border border-white/15 transition-all">
+            <div class="relative mb-5">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="start-search" oninput="filterStartApps(this.value)" placeholder="Escreva psexec -s -i para lançar na Sessão 0..." class="w-full bg-slate-900/80 border border-white/10 focus:border-sky-400 rounded-full py-2 pl-10 pr-4 text-sm text-white placeholder-slate-400 outline-none">
+            </div>
+
+            <div class="mb-4">
+                <div class="flex items-center justify-between px-1 mb-3">
+                    <span class="text-xs font-semibold text-slate-200">Aplicações Afixadas</span>
+                    <span id="start-session-badge" class="text-[11px] text-sky-400 font-mono">Sessão 1 (Utilizador)</span>
+                </div>
+                <div id="start-apps-grid" class="grid grid-cols-4 gap-2"></div>
+            </div>
+
+            <div class="border-t border-white/10 pt-3 flex items-center justify-between px-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-full bg-sky-600 flex items-center justify-center font-bold text-xs text-white">US</div>
+                    <div>
+                        <div class="text-xs font-semibold text-white">Utilizador Padrão</div>
+                        <div class="text-[10px] text-slate-400 font-mono" id="start-footer-sub">Sessão 1 Ativa</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1">
+                    <button onclick="restartSystem()" title="Reiniciar Sistema" class="p-2 rounded-lg hover:bg-red-500/20 text-slate-300 hover:text-red-400 transition cursor-pointer">
+                        <i data-lucide="power" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast de Notificações -->
+        <div id="toast-container" class="fixed bottom-16 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+        <!-- Barra de Tarefas Windows 11 -->
+        <footer class="h-12 w-full win11-mica z-50 flex items-center justify-between px-3 relative">
+            <div class="hidden md:flex items-center gap-2 text-xs">
+                <button onclick="if(state.isSession0) returnToSession1(); else triggerSession0Warning();" id="taskbar-session-pill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono hover:bg-sky-500/25 transition cursor-pointer" title="Alternar Sessão">
+                    <i data-lucide="user" class="w-3.5 h-3.5"></i>
+                    <span id="taskbar-session-text">Session 1</span>
+                </button>
+            </div>
+
+            <!-- Centro da Barra de Tarefas -->
+            <div class="flex items-center gap-1.5 mx-auto">
+                <button onclick="toggleStartMenu()" id="start-btn" title="Iniciar" class="p-2 rounded-lg hover:bg-white/10 active:scale-95 transition flex items-center justify-center cursor-pointer">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
+                        <rect x="2" y="2" width="9" height="9" rx="1.5" fill="#38bdf8"/>
+                        <rect x="13" y="2" width="9" height="9" rx="1.5" fill="#0ea5e9"/>
+                        <rect x="2" y="13" width="9" height="9" rx="1.5" fill="#0284c7"/>
+                        <rect x="13" y="13" width="9" height="9" rx="1.5" fill="#7dd3fc"/>
+                    </svg>
+                </button>
+
+                <button onclick="openApp('terminal')" title="Terminal CMD" class="p-2 rounded-lg hover:bg-white/10 text-slate-300 transition cursor-pointer">
+                    <i data-lucide="terminal" class="w-4 h-4 text-emerald-400"></i>
+                </button>
+
+                <button onclick="openApp('explorer')" title="Explorador de Ficheiros" class="p-2 rounded-lg hover:bg-white/10 text-slate-300 transition cursor-pointer">
+                    <i data-lucide="folder-open" class="w-4 h-4 text-yellow-400"></i>
+                </button>
+
+                <div class="h-5 w-[1px] bg-white/15 mx-1"></div>
+                <div id="taskbar-apps" class="flex items-center gap-1.5"></div>
+            </div>
+
+            <!-- Direita -->
+            <div class="flex items-center gap-2.5 text-xs text-slate-200">
+                <div class="hidden sm:flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 text-slate-300 font-mono text-[11px]">
+                    <i data-lucide="shield" class="w-3.5 h-3.5 text-sky-400"></i>
+                    <span id="tray-session-label">Session 1</span>
+                </div>
+                <div class="flex items-center gap-1.5 px-1.5 py-1 rounded hover:bg-white/10 text-slate-300">
+                    <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+                    <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                </div>
+                <div class="text-right leading-tight px-1.5 py-0.5 rounded hover:bg-white/10 cursor-default">
+                    <div id="tray-time" class="font-medium text-[11px]">12:00</div>
+                    <div id="tray-date" class="text-[10px] text-slate-400">27/11/2026</div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // ==========================================
+        // ESTADO GLOBAL DO SIMULADOR
+        // ==========================================
+        const state = {
+            isSession0: false, // Inicia obrigatoriamente na Sessão 1
+            zIndexCounter: 100,
+            windows: [],
+            processes: [
+                { pid: 4, name: 'System', user: 'NT AUTHORITY\\SYSTEM', session: 0, cpu: 0.4, ram: '14 MB', critical: true },
+                { pid: 412, name: 'wininit.exe', user: 'NT AUTHORITY\\SYSTEM', session: 0, cpu: 0.1, ram: '6 MB', critical: true },
+                { pid: 528, name: 'services.exe', user: 'NT AUTHORITY\\SYSTEM', session: 0, cpu: 0.8, ram: '18 MB', critical: true },
+                { pid: 644, name: 'lsass.exe', user: 'NT AUTHORITY\\SYSTEM', session: 0, cpu: 0.5, ram: '24 MB', critical: true },
+                { pid: 1420, name: 'explorer.exe', user: 'Utilizador', session: 1, cpu: 1.5, ram: '64 MB', critical: false },
+                { pid: 1890, name: 'ui0limi_user.exe', user: 'Utilizador', session: 1, cpu: 0.9, ram: '28 MB', critical: false }
+            ],
+            services: [
+                { id: 'UI0Detect', name: 'Interactive Services Detection', desc: 'Notifica os utilizadores sobre serviços interativos na Sessão 0.', status: 'Em execução', startup: 'Manual', interact: true },
+                { id: 'Spooler', name: 'Spooler de Impressão', desc: 'Carrega ficheiros para a memória para impressão.', status: 'Em execução', startup: 'Automático', interact: false },
+                { id: 'wuauserv', name: 'Windows Update', desc: 'Ativa atualizações do Windows.', status: 'Parado', startup: 'Manual', interact: false }
+            ],
+            notepadContent: "=== NOTAS DO UTILIZADOR (Sessão 1) ===\n\nUtilizador atual: DESKTOP-UI0LIMI\\Utilizador\nSessão ativa: 1 (Utilizador Padrão)\n\nInstruções para aceder à Sessão 0:\n1. Abra o Terminal CMD na área de trabalho.\n2. Escreva o comando: psexec -s -i cmd.exe\n3. Aguarde o alerta cinzento 'Interactive Services Detection' (ui0detect).\n4. Clique em 'View the message' para entrar na Sessão 0 (SYSTEM).",
+            currentFolder: 'C:\\Users\\Utilizador\\Documents'
+        };
+
+        const APP_CATALOG = {
+            terminal: { title: 'Prompt de Comandos (CMD)', icon: 'terminal', color: 'text-emerald-400', defaultW: 620, defaultH: 400 },
+            taskmgr: { title: 'Gestor de Tarefas', icon: 'activity', color: 'text-sky-400', defaultW: 680, defaultH: 440 },
+            explorer: { title: 'Explorador de Ficheiros', icon: 'folder-open', color: 'text-yellow-400', defaultW: 620, defaultH: 400 },
+            notepad: { title: 'Bloco de Notas', icon: 'file-text', color: 'text-blue-300', defaultW: 520, defaultH: 380 },
+            services: { title: 'Serviços (services.msc)', icon: 'settings-2', color: 'text-amber-400', defaultW: 660, defaultH: 420 }
+        };
+
+        const VIRTUAL_FS = {
+            'C:\\Users\\Utilizador\\Documents': [
+                { name: '..', type: 'up', target: 'C:\\Users\\Utilizador' },
+                { name: 'notas.txt', type: 'txt', size: '2 KB', desc: 'Documento de Texto', app: 'notepad' }
+            ],
+            'C:\\Users\\Utilizador': [
+                { name: '..', type: 'up', target: 'C:\\' },
+                { name: 'Documents', type: 'folder', target: 'C:\\Users\\Utilizador\\Documents' },
+                { name: 'Desktop', type: 'folder', target: 'C:\\Users\\Utilizador\\Desktop' }
+            ],
+            'C:\\': [
+                { name: 'Windows', type: 'folder', target: 'C:\\Windows' },
+                { name: 'Users', type: 'folder', target: 'C:\\Users\\Utilizador' }
+            ],
+            'C:\\Windows': [
+                { name: '..', type: 'up', target: 'C:\\' },
+                { name: 'System32', type: 'folder', target: 'C:\\Windows\\System32' }
+            ],
+            'C:\\Windows\\System32': [
+                { name: '..', type: 'up', target: 'C:\\Windows' },
+                { name: 'cmd.exe', type: 'exe', size: '289 KB', desc: 'Processador de Comandos', app: 'terminal' },
+                { name: 'taskmgr.exe', type: 'exe', size: '1.1 MB', desc: 'Gestor de Tarefas', app: 'taskmgr' },
+                { name: 'notepad.exe', type: 'exe', size: '212 KB', desc: 'Bloco de Notas', app: 'notepad' }
+            ]
+        };
+
+        // ==========================================
+        // FLUXO DE BOOT E LOGIN
+        // ==========================================
+        window.onload = () => {
+            lucide.createIcons();
+            updateClock();
+            setInterval(updateClock, 1000);
+            setInterval(simulateMetrics, 3000);
+            renderStartApps();
+
+            // Boot screen dura 4 segundos para apreciar o logótipo oficial
+            setTimeout(() => {
+                const boot = document.getElementById('boot-screen');
+                const lock = document.getElementById('lock-screen');
+                if (boot) {
+                    boot.style.opacity = '0';
+                    setTimeout(() => {
+                        boot.remove();
+                        if (lock) lock.classList.remove('hidden');
+                    }, 600);
+                }
+            }, 4000);
+        };
+
+        function skipBoot() {
+            const boot = document.getElementById('boot-screen');
+            const lock = document.getElementById('lock-screen');
+            if (boot) boot.remove();
+            if (lock) lock.classList.remove('hidden');
+        }
+
+        function unlockDesktop() {
+            const lock = document.getElementById('lock-screen');
+            const desktop = document.getElementById('desktop-wrapper');
+            if (lock) {
+                lock.style.opacity = '0';
+                setTimeout(() => {
+                    lock.remove();
+                    if (desktop) desktop.classList.remove('hidden');
+                    openApp('terminal', { x: 180, y: 90 });
+                    showToast('Sessão 1 iniciada. Escreva "psexec -s -i cmd.exe" no terminal para aceder à Sessão 0.');
+                }, 500);
+            }
+        }
+
+        function restartSystem() {
+            location.reload();
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+            const dateStr = now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+
+            const trayTime = document.getElementById('tray-time');
+            const trayDate = document.getElementById('tray-date');
+            const lockTime = document.getElementById('lock-time');
+            const lockDate = document.getElementById('lock-date');
+
+            if (trayTime) trayTime.textContent = timeStr;
+            if (trayDate) trayDate.textContent = now.toLocaleDateString('pt-PT');
+            if (lockTime) lockTime.textContent = timeStr;
+            if (lockDate) lockDate.textContent = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+        }
+
+        function showToast(message) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            toast.className = 'win11-mica text-xs text-slate-100 px-4 py-3 rounded-xl shadow-xl border border-sky-400/30 flex items-center gap-2.5 max-w-sm animate-bounce';
+            toast.innerHTML = `<i data-lucide="bell" class="w-4 h-4 text-sky-400 shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+            setTimeout(() => {
+                toast.classList.remove('animate-bounce');
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.4s';
+                setTimeout(() => toast.remove(), 400);
+            }, 4000);
+        }
+
+        // ==========================================
+        // MENU INICIAR
+        // ==========================================
+        function toggleStartMenu(force) {
+            const menu = document.getElementById('start-menu');
+            if (!menu) return;
+            const show = typeof force === 'boolean' ? force : menu.classList.contains('hidden');
+            menu.classList.toggle('hidden', !show);
+            if (show) renderStartApps();
+        }
+
+        function renderStartApps(filter = '') {
+            const grid = document.getElementById('start-apps-grid');
+            if (!grid) return;
+            const entries = Object.entries(APP_CATALOG).filter(([k, v]) => v.title.toLowerCase().includes(filter.toLowerCase()));
+
+            grid.innerHTML = entries.map(([key, app]) => `
+                <button onclick="openApp('${key}'); toggleStartMenu(false);" class="flex flex-col items-center p-2.5 rounded-xl hover:bg-white/10 transition text-center cursor-pointer">
+                    <div class="w-10 h-10 rounded-xl bg-slate-800 border border-white/10 flex items-center justify-center mb-1.5">
+                        <i data-lucide="${app.icon}" class="w-5 h-5 ${app.color}"></i>
+                    </div>
+                    <span class="text-[11px] text-slate-200 line-clamp-1">${app.title.split(' ')[0]}</span>
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function filterStartApps(val) {
+            renderStartApps(val);
+        }
+
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('start-menu');
+            const btn = document.getElementById('start-btn');
+            if (menu && btn && !menu.contains(e.target) && !btn.contains(e.target) && !menu.classList.contains('hidden')) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        function handleIconClick(el, appId) {
+            if (window.innerWidth < 768) openApp(appId);
+        }
+
+        // ==========================================
+        // GESTOR DE JANELAS
+        // ==========================================
+        function openApp(appId, customPos = null) {
+            const meta = APP_CATALOG[appId];
+            if (!meta) return;
+
+            const winId = 'win_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+            const offset = (state.windows.length % 5) * 26;
+            const isMobile = window.innerWidth < 640;
+
+            const winObj = {
+                id: winId,
+                appId: appId,
+                title: `${meta.title} (${state.isSession0 ? 'Sessão 0 - SYSTEM' : 'Sessão 1'})`,
+                icon: meta.icon,
+                color: meta.color,
+                minimized: false,
+                maximized: isMobile,
+                x: customPos ? customPos.x : Math.min(100 + offset, window.innerWidth - 320),
+                y: customPos ? customPos.y : Math.min(60 + offset, window.innerHeight - 300),
+                w: isMobile ? window.innerWidth - 16 : Math.min(meta.defaultW, window.innerWidth - 40),
+                h: isMobile ? window.innerHeight - 80 : Math.min(meta.defaultH, window.innerHeight - 100),
+                zIndex: ++state.zIndexCounter
+            };
+
+            state.windows.push(winObj);
+            renderWindows();
+        }
+
+        function focusWindow(winId) {
+            const win = state.windows.find(w => w.id === winId);
+            if (!win) return;
+            win.minimized = false;
+            win.zIndex = ++state.zIndexCounter;
+            const el = document.getElementById(winId);
+            if (el) {
+                el.style.zIndex = win.zIndex;
+                el.classList.remove('hidden');
+            }
+            renderTaskbar();
+        }
+
+        function closeWindow(winId) {
+            state.windows = state.windows.filter(w => w.id !== winId);
+            const el = document.getElementById(winId);
+            if (el) el.remove();
+            renderTaskbar();
+        }
+
+        function toggleMinimize(winId) {
+            const win = state.windows.find(w => w.id === winId);
+            if (!win) return;
+            win.minimized = !win.minimized;
+            const el = document.getElementById(winId);
+            if (el) el.classList.toggle('hidden', win.minimized);
+            renderTaskbar();
+        }
+
+        function toggleMaximize(winId) {
+            const win = state.windows.find(w => w.id === winId);
+            if (!win) return;
+            win.maximized = !win.maximized;
+            const el = document.getElementById(winId);
+            if (el) {
+                if (win.maximized) {
+                    el.style.left = '0px';
+                    el.style.top = '0px';
+                    el.style.width = '100%';
+                    el.style.height = '100%';
+                    el.classList.remove('rounded-xl');
+                } else {
+                    el.style.left = win.x + 'px';
+                    el.style.top = win.y + 'px';
+                    el.style.width = win.w + 'px';
+                    el.style.height = win.h + 'px';
+                    el.classList.add('rounded-xl');
+                }
+            }
+        }
+
+        function renderWindows() {
+            const container = document.getElementById('windows-container');
+            if (!container) return;
+
+            state.windows.forEach(win => {
+                let el = document.getElementById(win.id);
+                if (!el) {
+                    el = document.createElement('div');
+                    el.id = win.id;
+                    el.onmousedown = () => focusWindow(win.id);
+                    el.className = `win11-window pointer-events-auto absolute flex flex-col overflow-hidden ${win.maximized ? '' : 'rounded-xl'}`;
+                    el.innerHTML = `
+                        <div onmousedown="startDrag(event, '${win.id}')" ondblclick="toggleMaximize('${win.id}')" class="h-9 px-3 bg-white/5 border-b border-white/10 flex items-center justify-between cursor-move shrink-0">
+                            <div class="flex items-center gap-2 overflow-hidden">
+                                <i data-lucide="${win.icon}" class="w-4 h-4 ${win.color} shrink-0"></i>
+                                <span class="text-xs font-medium text-slate-200 truncate">${win.title}</span>
+                                <span class="hidden sm:inline-block text-[10px] px-1.5 py-0.2 rounded ${state.isSession0 ? 'bg-red-500/20 text-red-300' : 'bg-sky-500/20 text-sky-300'} font-mono">${state.isSession0 ? 'SYSTEM' : 'Sessão 1'}</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0" onmousedown="event.stopPropagation()">
+                                <button onclick="toggleMinimize('${win.id}')" class="p-1.5 rounded hover:bg-white/10 text-slate-300 transition cursor-pointer"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+                                <button onclick="toggleMaximize('${win.id}')" class="p-1.5 rounded hover:bg-white/10 text-slate-300 transition cursor-pointer"><i data-lucide="square" class="w-3 h-3"></i></button>
+                                <button onclick="closeWindow('${win.id}')" class="p-1.5 rounded hover:bg-red-500/80 text-slate-300 hover:text-white transition cursor-pointer"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                            </div>
+                        </div>
+                        <div class="flex-1 overflow-auto flex flex-col">
+                            ${buildAppContent(win)}
+                        </div>
+                    `;
+                    container.appendChild(el);
+                    initAppHooks(win);
+                }
+                el.style.zIndex = win.zIndex;
+                el.classList.toggle('hidden', win.minimized);
+            });
+            renderTaskbar();
+            lucide.createIcons();
+        }
+
+        function renderTaskbar() {
+            const bar = document.getElementById('taskbar-apps');
+            if (!bar) return;
+            bar.innerHTML = state.windows.map(win => `
+                <button onclick="focusWindow('${win.id}')" title="${win.title}" class="relative p-2 rounded-lg ${!win.minimized ? 'bg-white/15' : 'hover:bg-white/10'} transition flex items-center justify-center cursor-pointer">
+                    <i data-lucide="${win.icon}" class="w-4 h-4 ${win.color}"></i>
+                    <span class="absolute bottom-0.5 w-2 h-0.5 rounded-full ${!win.minimized ? 'bg-sky-400 w-3.5' : 'bg-slate-400'}"></span>
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        let dragState = null;
+        function startDrag(e, winId) {
+            const win = state.windows.find(w => w.id === winId);
+            if (!win || win.maximized) return;
+            focusWindow(winId);
+            dragState = { winId, offsetX: e.clientX - win.x, offsetY: e.clientY - win.y };
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            if (!dragState) return;
+            const win = state.windows.find(w => w.id === dragState.winId);
+            if (!win) return;
+            win.x = Math.max(0, Math.min(e.clientX - dragState.offsetX, window.innerWidth - 120));
+            win.y = Math.max(0, Math.min(e.clientY - dragState.offsetY, window.innerHeight - 90));
+            const el = document.getElementById(win.id);
+            if (el) {
+                el.style.left = win.x + 'px';
+                el.style.top = win.y + 'px';
+            }
+        });
+        window.addEventListener('mouseup', () => dragState = null);
+
+        // ==========================================
+        // CONTEÚDO DAS APLICAÇÕES
+        // ==========================================
+        function buildAppContent(win) {
+            switch (win.appId) {
+                case 'terminal':
+                    return `
+                        <div class="flex-1 bg-[#0c0c0c] p-3 font-mono text-xs text-slate-200 flex flex-col justify-between overflow-hidden">
+                            <div id="term_out_${win.id}" class="flex-1 overflow-y-auto space-y-1.5 pb-2 select-text">
+                                <div class="text-slate-400">Microsoft Windows [Versão 10.0.22631.4460]</div>
+                                <div class="text-slate-400">(c) Microsoft Corporation. Todos os direitos reservados.</div>
+                                <div class="text-sky-400">Sessão atual: ${state.isSession0 ? 'NT AUTHORITY\\SYSTEM (Sessão 0)' : 'Utilizador Padrão (Sessão 1)'}</div>
+                                <div class="text-slate-400">Escreva <span class="text-amber-300">psexec -s -i cmd.exe</span> para aceder à Sessão 0.\n</div>
+                            </div>
+                            <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+                                <span class="${state.isSession0 ? 'text-red-400 font-bold' : 'text-emerald-400'} shrink-0">${state.isSession0 ? 'C:\\Windows\\System32>' : 'C:\\Users\\Utilizador>'}</span>
+                                <input id="term_in_${win.id}" type="text" autocomplete="off" spellcheck="false" class="flex-1 bg-transparent outline-none text-white font-mono" placeholder="Escreva um comando...">
+                            </div>
+                        </div>
+                    `;
+
+                case 'taskmgr':
+                    return `
+                        <div class="flex-1 flex flex-col bg-slate-900/95 text-xs">
+                            <div class="p-2.5 bg-white/5 border-b border-white/10 flex items-center justify-between">
+                                <span class="font-semibold text-slate-200">Gestor de Tarefas (${state.isSession0 ? 'Sessão 0 - SYSTEM' : 'Sessão 1'})</span>
+                                <span class="text-sky-400 font-mono">${state.processes.length} processos ativos</span>
+                            </div>
+                            <div class="flex-1 overflow-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead class="bg-white/5 text-slate-400 sticky top-0">
+                                        <tr>
+                                            <th class="p-2">Nome</th>
+                                            <th class="p-2">PID</th>
+                                            <th class="p-2">Utilizador</th>
+                                            <th class="p-2">Sessão</th>
+                                            <th class="p-2">CPU</th>
+                                            <th class="p-2">Memória</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-white/5 font-mono">
+                                        ${state.processes.map(p => `
+                                            <tr class="hover:bg-white/5">
+                                                <td class="p-2 text-slate-100">${p.name}</td>
+                                                <td class="p-2 text-slate-400">${p.pid}</td>
+                                                <td class="p-2 ${p.session === 0 ? 'text-amber-300' : 'text-sky-300'}">${p.user}</td>
+                                                <td class="p-2">${p.session}</td>
+                                                <td class="p-2 text-emerald-400">${p.cpu}%</td>
+                                                <td class="p-2 text-slate-300">${p.ram}</td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+
+                case 'explorer':
+                    return `
+                        <div class="flex-1 flex flex-col bg-slate-900/95 text-xs">
+                            <div class="p-2 bg-white/5 border-b border-white/10 flex items-center gap-2">
+                                <div class="bg-slate-950 border border-white/10 rounded px-2.5 py-1 font-mono text-slate-300 flex-1">
+                                    ${state.currentFolder}
+                                </div>
+                            </div>
+                            <div class="flex-1 p-3 grid grid-cols-3 gap-2.5 content-start overflow-auto">
+                                ${(VIRTUAL_FS[state.currentFolder] || []).map(item => `
+                                    <button onclick="navigateFolder('${item.target || state.currentFolder}', '${item.app || ''}')" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 flex items-center gap-2.5 text-left transition cursor-pointer">
+                                        <i data-lucide="${item.type === 'folder' ? 'folder' : 'file-text'}" class="w-5 h-5 text-yellow-400 shrink-0"></i>
+                                        <div class="overflow-hidden">
+                                            <div class="font-medium text-slate-100 truncate">${item.name}</div>
+                                            <div class="text-[10px] text-slate-400 truncate">${item.desc || 'Pasta'}</div>
+                                        </div>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+
+                case 'notepad':
+                    return `
+                        <div class="flex-1 flex flex-col bg-[#1e1e1e] text-xs">
+                            <div class="px-3 py-1.5 bg-white/5 border-b border-white/10 flex items-center justify-between text-slate-300">
+                                <span>ui0limi_notes.txt - Bloco de Notas</span>
+                                <span class="font-mono text-[11px]">UTF-8</span>
+                            </div>
+                            <textarea class="flex-1 w-full bg-transparent p-3 text-slate-100 font-mono text-xs outline-none resize-none">${state.notepadContent}</textarea>
+                        </div>
+                    `;
+
+                case 'services':
+                    return `
+                        <div class="flex-1 flex flex-col bg-slate-900/95 text-xs">
+                            <div class="p-2.5 bg-white/5 border-b border-white/10 font-semibold text-slate-200">Serviços do Windows (Local)</div>
+                            <div class="flex-1 overflow-auto divide-y divide-white/10 p-3 space-y-2">
+                                ${state.services.map(s => `
+                                    <div class="p-2 rounded bg-white/5 flex items-center justify-between">
+                                        <div>
+                                            <div class="font-semibold text-slate-100">${s.name}</div>
+                                            <div class="text-[11px] text-slate-400">${s.desc}</div>
+                                        </div>
+                                        <span class="px-2 py-0.5 rounded text-[10px] ${s.status === 'Em execução' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-700 text-slate-300'} font-mono">${s.status}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+            }
+        }
+
+        // ==========================================
+        // TERMINAL E COMANDOS
+        // ==========================================
+        function initAppHooks(win) {
+            if (win.appId === 'terminal') {
+                const input = document.getElementById(`term_in_${win.id}`);
+                const output = document.getElementById(`term_out_${win.id}`);
+                setTimeout(() => input && input.focus(), 50);
+
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        const raw = input.value.trim();
+                        input.value = '';
+                        appendTerm(output, `<span class="${state.isSession0 ? 'text-red-400' : 'text-emerald-400'}">${state.isSession0 ? 'C:\\Windows\\System32>' : 'C:\\Users\\Utilizador>'}</span> ${escapeHtml(raw)}`);
+                        if (raw) handleTerminalCmd(raw, output);
+                        output.scrollTop = output.scrollHeight;
+                    }
+                });
+            }
+        }
+
+        function appendTerm(container, html) {
+            const div = document.createElement('div');
+            div.className = 'whitespace-pre-wrap break-words';
+            div.innerHTML = html;
+            container.appendChild(div);
+        }
+
+        function handleTerminalCmd(raw, output) {
+            const cmd = raw.toLowerCase();
+
+            if (cmd === 'help') {
+                appendTerm(output, `Comandos disponíveis:
+  <span class="text-amber-300">whoami</span>              - Mostra a identidade atual
+  <span class="text-amber-300">psexec -s -i</span>        - Lança o processo interativo na Sessão 0 (SYSTEM)
+  <span class="text-amber-300">tasklist</span>            - Lista os processos em execução
+  <span class="text-amber-300">cls</span>                 - Limpa o terminal`);
+            } else if (cmd === 'whoami') {
+                appendTerm(output, `<span class="text-sky-300 font-bold">${state.isSession0 ? 'nt authority\\system' : 'desktop-ui0limi\\utilizador'}</span>`);
+            } else if (cmd.startsWith('psexec') || cmd.startsWith('rundll32') || cmd.includes('-s')) {
+                appendTerm(output, `[PSExec] A iniciar serviço interativo no contexto NT AUTHORITY\\SYSTEM...`);
+                setTimeout(() => {
+                    triggerSession0Warning();
+                }, 800);
+            } else if (cmd === 'tasklist') {
+                const list = state.processes.map(p => `${p.name.padEnd(20)} ${String(p.pid).padEnd(8)} Session ${p.session}   ${p.ram}`).join('\n');
+                appendTerm(output, `Nome da Imagem       PID      Sessão      Memória\n==================== ======== =========== ============\n${list}`);
+            } else if (cmd === 'cls') {
+                output.innerHTML = '';
+            } else {
+                appendTerm(output, `<span class="text-red-400">'${escapeHtml(raw)}' não reconhecido. Escreva 'psexec -s -i cmd.exe' para aceder à Sessão 0.</span>`);
+            }
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        // ==========================================
+        // GESTÃO DO ALERTA E SESSÃO 0
+        // ==========================================
+        function triggerSession0Warning() {
+            const modal = document.getElementById('session0-warning-modal');
+            if (modal) modal.classList.remove('hidden');
+            showToast('Interactive Services Detection: Um serviço tentou interagir com o ecrã!');
+        }
+
+        function dismissSession0Warning() {
+            const modal = document.getElementById('session0-warning-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function enterSession0() {
+            dismissSession0Warning();
+            state.isSession0 = true;
+
+            const root = document.getElementById('desktop-wrapper');
+            const pillBox = document.getElementById('session-pill-box');
+            const sessionDot = document.getElementById('session-dot');
+            const badgeText = document.getElementById('session-badge-text');
+            const subText = document.getElementById('session-sub-text');
+            const trayLabel = document.getElementById('tray-session-label');
+            const taskbarPill = document.getElementById('taskbar-session-text');
+
+            root.classList.remove('bg-session1-bloom');
+            root.classList.add('bg-session0-isolated');
+
+            pillBox.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/50 text-red-300 text-xs font-mono shadow-lg backdrop-blur-md';
+            sessionDot.className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
+            badgeText.textContent = 'SESSÃO 0 ISOLADA (NT AUTHORITY\\SYSTEM) • ui0limi';
+            subText.innerHTML = 'Ambiente de Serviços Restrito <button onclick="returnToSession1()" class="underline text-sky-300 hover:text-white ml-2 cursor-pointer font-bold">[Voltar à Sessão 1]</button>';
+            trayLabel.textContent = 'Session 0 SYSTEM';
+            taskbarPill.textContent = 'Session 0 (SYSTEM)';
+
+            state.processes.push({
+                pid: 2450,
+                name: 'ui0limi_system_app.exe',
+                user: 'NT AUTHORITY\\SYSTEM',
+                session: 0,
+                cpu: 1.8,
+                ram: '46 MB',
+                critical: false
+            });
+
+            openApp('terminal', { x: 200, y: 100 });
+            showToast('Bem-vindo ao isolamento da Sessão 0 (`NT AUTHORITY\\SYSTEM`)!');
+            lucide.createIcons();
+        }
+
+        function returnToSession1() {
+            state.isSession0 = false;
+
+            const root = document.getElementById('desktop-wrapper');
+            const pillBox = document.getElementById('session-pill-box');
+            const sessionDot = document.getElementById('session-dot');
+            const badgeText = document.getElementById('session-badge-text');
+            const subText = document.getElementById('session-sub-text');
+            const trayLabel = document.getElementById('tray-session-label');
+            const taskbarPill = document.getElementById('taskbar-session-text');
+
+            root.classList.remove('bg-session0-isolated');
+            root.classList.add('bg-session1-bloom');
+
+            pillBox.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 text-xs font-mono shadow-lg backdrop-blur-md';
+            sessionDot.className = 'w-2 h-2 rounded-full bg-sky-400';
+            badgeText.textContent = 'SESSÃO 1 (Utilizador Padrão) • ui0limi';
+            subText.innerHTML = 'Para aceder à Sessão 0 use no terminal: <code class="text-amber-300 font-bold">psexec -s -i cmd.exe</code>';
+            trayLabel.textContent = 'Session 1';
+            taskbarPill.textContent = 'Session 1';
+
+            showToast('Retornou à Sessão 1 (Utilizador Normal).');
+            lucide.createIcons();
+        }
+
+        function navigateFolder(target, app) {
+            if (app) {
+                openApp(app);
+            } else {
+                state.currentFolder = target;
+                renderWindows();
+            }
+        }
+
+        function simulateMetrics() {
+            state.processes.forEach(p => {
+                p.cpu = +(Math.max(0.1, Math.min(10, p.cpu + (Math.random() - 0.5) * 0.5))).toFixed(1);
+            });
+        }
+    </script>
+</body>
+</html>
